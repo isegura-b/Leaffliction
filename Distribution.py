@@ -1,52 +1,38 @@
-
 import os
 import sys
 import matplotlib.pyplot as plt
 
-directory = sys.argv[1]
+if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]):
+    print("Usage: python Distribution.py <directory>")
+    sys.exit(1)
 
-apple = {}
-grape = {}
+plants = {}
 total_images = 0
 
-for disease in os.listdir(directory):
-    path = os.path.join(directory, disease)
+for current, dirs, files in os.walk(sys.argv[1]):
+    images = [f for f in files if f.lower().endswith((".jpg", ".png"))]
 
-    if os.path.isdir(path):
-        count = len(os.listdir(path))
+    if images:
+        disease = os.path.basename(os.path.normpath(current))
+        plant = disease.split("_")[0].capitalize()
 
-        print(disease, ":", count, "images")
-        total_images += count
-
-        if disease.startswith("Apple"):
-            apple[disease] = count
-        elif disease.startswith("Grape"):
-            grape[disease] = count
+        plants.setdefault(plant, {})[disease] = len(images)
+        total_images += len(images)
+        print(disease, ":", len(images), "images")
 
 print("\nTotal images:", total_images)
 
-# Apple
-plt.subplot(1, 2, 1)
-plt.bar(apple.keys(), apple.values())
-plt.title("Apple - Images per disease")
-plt.xticks(rotation=45)
+for plant, counts in plants.items():
+    plt.figure(figsize=(12, 5))
 
-plt.subplot(1, 2, 2)
-plt.pie(apple.values(), labels=apple.keys(), autopct="%1.1f%%")
-plt.title("Apple - Distribution")
+    plt.subplot(1, 2, 1)
+    plt.bar(counts.keys(), counts.values())
+    plt.title(plant + " - Images per disease")
+    plt.xticks(rotation=45)
 
-plt.tight_layout()
-plt.show()
+    plt.subplot(1, 2, 2)
+    plt.pie(counts.values(), labels=counts.keys(), autopct="%1.1f%%")
+    plt.title(plant + " - Distribution")
 
-# Grape
-plt.subplot(1, 2, 1)
-plt.bar(grape.keys(), grape.values())
-plt.title("Grape - Images per disease")
-plt.xticks(rotation=45)
-
-plt.subplot(1, 2, 2)
-plt.pie(grape.values(), labels=grape.keys(), autopct="%1.1f%%")
-plt.title("Grape - Distribution")
-
-plt.tight_layout()
-plt.show()
+    plt.tight_layout()
+    plt.show()
