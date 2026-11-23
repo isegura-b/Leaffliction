@@ -1,12 +1,14 @@
 
 import argparse
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 import torch
 
 from ml.dataset import get_dataloaders
 from ml.model import create_model
 from ml.trainer import train_model
+from prepare import prepare_dataset
 
 
 def main():
@@ -15,38 +17,47 @@ def main():
     parser.add_argument("--epochs", type=int, default=5)
     args = parser.parse_args()
 
-    # Comprobar que tenemos los datos preparados.
+    # Comprobar las opciones de entrenamiento.
     if args.epochs < 1:
         parser.error("El número de épocas debe ser mayor que cero.")
 
-    if (
-        not (args.directory / "train").is_dir()
-        or not (args.directory / "validation").is_dir()
-    ):
-        parser.error("Faltan train/ o validation/. Ejecuta prepare.py.")
+    # Dividir en una copia temporal si recibimos originales.
+    with TemporaryDirectory() as temporary:
+        directory = args.directory
+        if not ((directory / "train").is_dir()
+                and (directory / "validation").is_dir()):
+            if (directory / "train").exists() or (directory / "validation").exists():
+                parser.error("Faltan train/ o validation/.")
+            directory = Path(temporary) / "prepared"
+            try:
+                prepare_dataset(args.directory, directory)
+            except (OSError, ValueError) as error:
+                parser.error(f"No se pueden preparar las imágenes: {error}")
 
+        train(directory, args.epochs, parser)
+
+
+def train(directory, epochs, parser):
     effects = ("Flip", "Rotate", "Skew", "Shear", "Crop", "Distortion")
     augmented_images = [
-        image for image in (args.directory / "train").rglob("*")
+        image for image in (directory / "train").rglob("*")
         if image.is_file() and image.suffix.lower() == ".jpg"
         and any(f"_{effect}" in image.stem for effect in effects)
     ]
-    if not augmented_images:
-        parser.error("Faltan las imágenes aumentadas. Ejecuta Augmentation.py.")
 
     # Cargar imágenes.
     try:
-        train_loader, validation_loader = get_dataloaders(args.directory)
+        train_loader, validation_loader = get_dataloaders(directory)
     except (FileNotFoundError, ValueError) as error:
         parser.error(f"No se pueden cargar las imágenes: {error}")
 
     classes = train_loader.dataset.classes
     if len(classes) < 2:
-        parser.error("Se necesitan mas de dos clases de enfermedades.")
+        parser.error("Se necesitan al menos dos clases de enfermedades.")
 
     # Crear y entrenar la CNN.
-    model = create_model()
-    model = train_model(model, train_loader, validation_loader, epochs=args.epochs)
+    model = create_model(len(classes))
+    model = train_model(model, train_loader, validation_loader, epochs=epochs)
 
     # Guardar los pesos aprendidos y los nombres de las enfermedades.
     torch.save({
@@ -59,7 +70,7 @@ def main():
     with ZipFile("Leaffliction.zip", "w", ZIP_DEFLATED) as archive:
         archive.write("model.pth")
         for image in augmented_images:
-            archive.write(image, image.relative_to(args.directory))
+            archive.write(image, image.relative_to(directory))
 
     print("Modelo e imágenes aumentadas guardados en Leaffliction.zip")
 

@@ -23,9 +23,9 @@ def main():
         # Recupera los pesos y las clases en el orden del entrenamiento.
         checkpoint = torch.load("model.pth", map_location="cpu",
                                 weights_only=True)
-        model = create_model()
-        model.load_state_dict(checkpoint["model_state_dict"])
         classes = checkpoint["classes"]
+        model = create_model(len(classes))
+        model.load_state_dict(checkpoint["model_state_dict"])
 
         with Image.open(args.image) as image:
             original = image.convert("RGB")

@@ -1,7 +1,7 @@
 import torch.nn as pt
 
 
-def create_model():
+def create_model(num_classes):
     # Sequential aplica las capas en orden, de arriba abajo.
     # Conv2d indica canales de entrada, de salida y tamaño del filtro.
     # padding=1 conserva el tamaño con filtros de 3 x 3.
@@ -22,7 +22,7 @@ def create_model():
         pt.ReLU(),
         pt.MaxPool2d(2),
 
-        # Flatten crea un vector por imagen; Linear calcula 8 puntuaciones.
+        # Flatten crea un vector por imagen; Linear calcula una puntuación por clase.
         pt.Flatten(),
-        pt.Linear(64 * 28 * 28, 8),
+        pt.Linear(64 * 28 * 28, num_classes),
     )
