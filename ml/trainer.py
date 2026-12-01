@@ -29,7 +29,8 @@ def train_model(model, train_loader, validation_loader, epochs=3,
         # Validación: sin gradientes ni actualizaciones de pesos.
         with torch.no_grad():
             for images, labels in validation_loader:
-                predictions = model(images).argmax(dim=1)
+                outputs = model(images)
+                predictions = outputs.argmax(dim=1)
                 correct += (predictions == labels).sum().item()
                 total_validation += len(images)
 

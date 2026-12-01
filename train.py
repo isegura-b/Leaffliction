@@ -14,7 +14,7 @@ from prepare import prepare_dataset
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--epochs", type=int, default=3)
     args = parser.parse_args()
 
     # Comprobar las opciones de entrenamiento.
@@ -39,11 +39,17 @@ def main():
 
 def train(directory, epochs, parser):
     effects = ("Flip", "Rotate", "Skew", "Shear", "Crop", "Distortion")
-    augmented_images = [
-        image for image in (directory / "train").rglob("*")
-        if image.is_file() and image.suffix.lower() == ".jpg"
-        and any(f"_{effect}" in image.stem for effect in effects)
-    ]
+    augmented_images = []
+
+    for image in (directory / "train").rglob("*"):
+        if not image.is_file():
+            continue
+        if image.suffix.lower() != ".jpg":
+            continue
+        for effect in effects:
+            if f"_{effect}" in image.stem:
+                augmented_images.append(image)
+                break
 
     # Cargar imágenes.
     try:

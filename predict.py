@@ -36,7 +36,10 @@ def main():
     # Añade la dimensión del lote y predice sin calcular gradientes.
     model.eval()
     with torch.no_grad():
-        prediction = model(transformed.unsqueeze(0)).argmax(dim=1).item()
+        image_batch = transformed.unsqueeze(0)
+        outputs = model(image_batch)
+        prediction = outputs.argmax(dim=1)
+        prediction = prediction.item()
     print(f"Predicción: {classes[prediction]}")
 
     # Deshace la normalización: de [-1, 1] a [0, 1].
