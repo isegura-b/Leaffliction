@@ -1,12 +1,13 @@
-
 import os
 import sys
+import shutil
+import argparse
 import cv2
 import random
 import numpy as np
 import matplotlib.pyplot as plt
 
-TRAIN = "prepared/train"
+AUGMENTED = "augmented_directory"
 EFFECTS = ["Flip", "Rotate", "Skew", "Shear", "Crop", "Distortion"]
 
 
@@ -51,11 +52,14 @@ def augment(image, effect):
         return cv2.remap(image, map_x, map_y, cv2.INTER_LINEAR)
 
 
-def display(image):
+def augment_all(image):
+    return {effect: augment(image, effect) for effect in EFFECTS}
+
+
+def display(results):
     fig, axes = plt.subplots(2, 3, figsize=(12, 8))
 
-    for axis, effect in zip(axes.flat, EFFECTS):
-        result = augment(image, effect)
+    for axis, (effect, result) in zip(axes.flat, results.items()):
         axis.imshow(cv2.cvtColor(result, cv2.COLOR_BGR2RGB))
         axis.set_title(effect)
         axis.axis("off")
@@ -64,62 +68,101 @@ def display(image):
     plt.show()
 
 
-def balance_dataset(directory):
+def augment_image(path):
+    image = cv2.imread(path)
+
+    if image is None:
+        print("Image not found")
+        sys.exit(1)
+
+    name, extension = os.path.splitext(os.path.basename(path))
+    results = augment_all(image)
+
+    for effect, result in results.items():
+        cv2.imwrite(name + "_" + effect + extension, result)
+
+    display(results)
+
+
+def plant_of(path):
+    return os.path.basename(path).split("_")[0].lower()
+
+
+def find_classes(directory):
     classes = {}
 
-    # From Distribution: directory traversal and image counting
-    for disease in os.listdir(directory):
-        path = os.path.join(directory, disease)
+    for current, _, files in os.walk(directory):
+        images = [
+            os.path.join(current, file)
+            for file in files
+            if file.lower().endswith(".jpg")
+        ]
 
-        if os.path.isdir(path):
-            images = [
-                os.path.join(path, file)
-                for file in os.listdir(path)
-                if file.lower().endswith(".jpg")
-            ]
+        if images:
+            classes[current] = images
 
-            if images:
-                classes[disease] = images
+    return classes
+
+
+def add_images(path, images, count):
+    for i in range(count):
+        image_path = random.choice(images)
+        effect = EFFECTS[i % len(EFFECTS)]
+        result = augment(cv2.imread(image_path), effect)
+
+        name = os.path.splitext(os.path.basename(image_path))[0]
+        filename = name + "_" + effect + "_" + str(i + 1) + ".jpg"
+        cv2.imwrite(os.path.join(path, filename), result)
+
+
+def balance_dataset(directory, destination):
+    if os.path.abspath(directory) != os.path.abspath(destination):
+        shutil.copytree(directory, destination, dirs_exist_ok=True)
+
+    classes = find_classes(destination)
 
     if not classes:
         print("No images found")
-        return
+        sys.exit(1)
 
-    target = max(len(images) for images in classes.values())
+    targets = {}
 
-    print("\nTarget:", target, "images per class\n")
+    for path, images in classes.items():
+        plant = plant_of(path)
+        targets[plant] = max(targets.get(plant, 0), len(images))
 
-    for disease, images in classes.items():
-        destination = os.path.join(directory, disease)
+    print()
 
-        missing = target - len(images)
-
-        for i in range(missing):
-            image_path = random.choice(images)
-            image = cv2.imread(image_path)
-
-            effect = EFFECTS[i % len(EFFECTS)]
-            result = augment(image, effect)
-
-            name = os.path.splitext(os.path.basename(image_path))[0]
-            filename = name + "_" + effect + "_" + str(i + 1) + ".jpg"
-            cv2.imwrite(os.path.join(destination, filename), result)
+    for path, images in classes.items():
+        missing = targets[plant_of(path)] - len(images)
+        add_images(path, images, missing)
 
         print(
-            disease, ":",
+            os.path.basename(path), ":",
             len(images), "originals +",
             missing, "new =",
-            target
+            targets[plant_of(path)]
         )
 
-    print("\nBalanced dataset saved in", directory)
+    print("\nBalanced dataset saved in", destination)
 
-    first_image = cv2.imread(next(iter(classes.values()))[0])
-    display(first_image)
+    display(augment_all(cv2.imread(next(iter(classes.values()))[0])))
 
 
 if __name__ == "__main__":
-    if not os.path.isdir(TRAIN):
-        print("Error: primero ejecuta prepare.py para crear prepared/train/.")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("path", help="image, or directory to balance")
+    parser.add_argument(
+        "-d", "--dest", default=AUGMENTED,
+        help="directory where the balanced dataset is saved "
+             "(default: " + AUGMENTED + "; same as path to balance in place)"
+    )
+    args = parser.parse_args()
+
+    if os.path.isdir(args.path):
+        balance_dataset(args.path, args.dest)
+    elif os.path.isfile(args.path):
+        augment_image(args.path)
+    else:
+        print("Path not found:", args.path)
         sys.exit(1)
-    balance_dataset(TRAIN)
